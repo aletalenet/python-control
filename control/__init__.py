@@ -57,8 +57,8 @@ from .iosys import *
 from .nlsys import *
 from .lti import *
 from .statesp import *
-from .xferfcn import *
 from .zpk import *
+from .xferfcn import *
 from .frdata import *
 
 # Time responses and plotting

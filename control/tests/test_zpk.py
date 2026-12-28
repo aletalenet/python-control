@@ -6,7 +6,7 @@ import control as ct
 
 
 def test_zpk_siso_eval_and_dcgain():
-    g = ct.zpk([-1.0], [-2.0, -3.0], 6.0)
+    g = ct.ZeroPolesGain([-1.0], [-2.0, -3.0], 6.0)
     assert g.issiso()
     np.testing.assert_allclose(g.dcgain(), 1.0, rtol=1e-12)
 
@@ -21,7 +21,7 @@ def test_zpk_mimo_eval():
     zeros = [[[-1.0], []], [[0.0], [-2.0]]]
     poles = [[[-2.0, -3.0], [-1.0]], [[-4.0], [-5.0, -6.0]]]
     gain = [[2.0, 3.0], [4.0, 5.0]]
-    g = ct.zpk(zeros, poles, gain)
+    g = ct.ZeroPolesGain(zeros, poles, gain)
     assert g.noutputs == 2
     assert g.ninputs == 2
 
@@ -35,7 +35,7 @@ def test_zpk_mimo_eval():
 
 
 def test_zpk_conversions_roundtrip():
-    g_zpk = ct.zpk([-1.0], [-2.0, -5.0], 4.0)
+    g_zpk = ct.ZeroPolesGain([-1.0], [-2.0, -5.0], 4.0)
     g_ss = ct.zpk2ss(g_zpk)
     g_tf = ct.zpk2tf(g_zpk)
 

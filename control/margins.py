@@ -660,7 +660,19 @@ def disk_margins(L, omega, skew=0.0, returnall=False):
 
 
 class DiskMarginResult:
-    """Result of SISO/MIMO disk margin analysis."""
+    """Result of SISO/MIMO disk margin analysis.
+
+    Parameters
+    ----------
+    alpha : float
+        Disk margin (inverse of peak skewed sensitivity).
+    gain_margin : tuple of float
+        Guaranteed simultaneous gain margin ``(g_min, g_max)``.
+    phase_margin : float
+        Guaranteed simultaneous phase margin in degrees.
+    frequency : float
+        Critical frequency (rad/s) where the worst-case margin occurs.
+    """
 
     def __init__(self, alpha, gain_margin, phase_margin, frequency):
         self.alpha = float(alpha)

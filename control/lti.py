@@ -98,7 +98,19 @@ class LTI(InputOutputSystem):
         return out.reshape(shape)
 
     def absorb_delay(self, order=None):
-        """Replace input/output delays with Padé approximations."""
+        """Replace input/output delays with Padé approximations.
+
+        Parameters
+        ----------
+        order : int, optional
+            Order of the Padé approximation (default from
+            ``config.defaults['delay.pade_order']``).
+
+        Returns
+        -------
+        sys : LTI
+            Delay-free system with Padé approximations in series.
+        """
         from .bdalg import append, series
         from .config import defaults
         from .delay import pade

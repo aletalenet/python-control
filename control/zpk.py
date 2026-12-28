@@ -9,7 +9,6 @@ from .xferfcn import TransferFunction
 
 __all__ = [
     'ZeroPolesGain',
-    'zpk',
     'zpk2ss',
     'ss2zpk',
     'zpk2tf',
@@ -36,6 +35,19 @@ class ZeroPolesGain(LTI):
         G_ij(s) = k_ij * prod(s - z_ij) / prod(s - p_ij)
     without expanding into polynomials, preserving numerical accuracy for
     high-order or fast-sampled discrete systems.
+
+    Parameters
+    ----------
+    zeros : array_like or 2D list of array_like
+        System zeros.
+    poles : array_like or 2D list of array_like
+        System poles.
+    gain : float or 2D array_like
+        System gain.
+    dt : float or None, optional
+        Sampling time (default 0 for continuous-time).
+    **kwargs : dict, optional
+        Additional keyword arguments passed to `LTI`.
     """
 
     def __init__(self, zeros, poles, gain, dt=0, **kwargs):
@@ -114,7 +126,22 @@ class ZeroPolesGain(LTI):
             return k_ij * (num / den)
 
     def __call__(self, x, squeeze=None, warn_infinite=True):
-        """Evaluate the ZPK system at complex frequency/frequencies x."""
+        """Evaluate the ZPK system at complex frequency/frequencies x.
+
+        Parameters
+        ----------
+        x : complex or complex array_like
+            Complex frequency or array of frequencies.
+        squeeze : bool, optional
+            If True, remove single-dimensional entries from output.
+        warn_infinite : bool, optional
+            If True, warn when evaluating at a pole.
+
+        Returns
+        -------
+        fresp : complex or complex ndarray
+            Frequency response value(s).
+        """
         s = np.asarray(x, dtype=complex)
         scalar_input = s.ndim == 0
         s_1d = np.atleast_1d(s).ravel()
@@ -142,12 +169,36 @@ class ZeroPolesGain(LTI):
         return out
 
     def frequency_response(self, omega=None, squeeze=None):
-        """Evaluate frequency response at angular frequencies omega."""
+        """Evaluate frequency response at angular frequencies omega.
+
+        Parameters
+        ----------
+        omega : array_like, optional
+            Angular frequencies (rad/s).
+        squeeze : bool, optional
+            If True, remove single-dimensional entries from output.
+
+        Returns
+        -------
+        response : FrequencyResponseData
+            Frequency response data object.
+        """
         from .freqplot import frequency_response
         return frequency_response(self, omega=omega, squeeze=squeeze)
 
     def dcgain(self, warn_infinite=False):
-        """Compute the DC gain of the system."""
+        """Compute the DC gain of the system.
+
+        Parameters
+        ----------
+        warn_infinite : bool, optional
+            If True, warn if the DC gain is infinite.
+
+        Returns
+        -------
+        gain : float or ndarray
+            DC gain of the system.
+        """
         s0 = 1.0 + 0j if self.isdtime(strict=True) else 0.0 + 0j
         val = self(s0, squeeze=False)
         val_real = np.real_if_close(val)
@@ -160,7 +211,18 @@ def zpk(zeros, poles, gain, dt=0, **kwargs):
 
 
 def zpk2ss(sys):
-    """Convert a ZeroPolesGain system to StateSpace."""
+    """Convert a ZeroPolesGain system to StateSpace.
+
+    Parameters
+    ----------
+    sys : `ZeroPolesGain`
+        System to convert.
+
+    Returns
+    -------
+    sys_ss : `StateSpace`
+        Equivalent state-space representation.
+    """
     if not isinstance(sys, ZeroPolesGain):
         raise TypeError("Expected a ZeroPolesGain system")
     if sys.issiso():
@@ -203,7 +265,18 @@ def zpk2ss(sys):
 
 
 def ss2zpk(sys):
-    """Convert a StateSpace system to ZeroPolesGain without polynomial expansion."""
+    """Convert a StateSpace system to ZeroPolesGain.
+
+    Parameters
+    ----------
+    sys : `StateSpace`
+        System to convert.
+
+    Returns
+    -------
+    sys_zpk : `ZeroPolesGain`
+        Equivalent zero-pole-gain representation.
+    """
     if not isinstance(sys, StateSpace):
         raise TypeError("Expected a StateSpace system")
     if sys.issiso():
@@ -228,7 +301,18 @@ def ss2zpk(sys):
 
 
 def zpk2tf(sys):
-    """Convert a ZeroPolesGain system to TransferFunction."""
+    """Convert a ZeroPolesGain system to TransferFunction.
+
+    Parameters
+    ----------
+    sys : `ZeroPolesGain`
+        System to convert.
+
+    Returns
+    -------
+    sys_tf : `TransferFunction`
+        Equivalent transfer function representation.
+    """
     if not isinstance(sys, ZeroPolesGain):
         raise TypeError("Expected a ZeroPolesGain system")
     if sys.issiso():
@@ -248,7 +332,18 @@ def zpk2tf(sys):
 
 
 def tf2zpk(sys):
-    """Convert a TransferFunction system to ZeroPolesGain."""
+    """Convert a TransferFunction system to ZeroPolesGain.
+
+    Parameters
+    ----------
+    sys : `TransferFunction`
+        System to convert.
+
+    Returns
+    -------
+    sys_zpk : `ZeroPolesGain`
+        Equivalent zero-pole-gain representation.
+    """
     if not isinstance(sys, TransferFunction):
         raise TypeError("Expected a TransferFunction system")
     if sys.issiso():

@@ -193,6 +193,8 @@ class InputOutputSystem():
         List of signal names for inputs, outputs, and states.
     shape : tuple
         2-tuple of I/O system dimension, (noutputs, ninputs).
+    input_delay, output_delay : 1D ndarray
+        Input and output time delays (LTI systems).
 
     Other Parameters
     ----------------
