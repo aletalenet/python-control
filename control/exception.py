@@ -38,7 +38,7 @@ def slycot_check():
         try:
             import slycot  # noqa: F401
             slycot_installed = True
-        except:
+        except ImportError:
             slycot_installed = False
     return slycot_installed
 
@@ -52,7 +52,7 @@ def pandas_check():
         try:
             import pandas  # noqa: F401
             pandas_installed = True
-        except:
+        except ImportError:
             pandas_installed = False
     return pandas_installed
 
@@ -65,6 +65,6 @@ def cvxopt_check():
         try:
             import cvxopt  # noqa: F401
             cvxopt_installed = True
-        except:
+        except ImportError:
             cvxopt_installed = False
     return cvxopt_installed

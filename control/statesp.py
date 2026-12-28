@@ -1006,7 +1006,7 @@ class StateSpace(NonlinearIOSystem, LTI):
             if np.isscalar(other) and self.ninputs == self.noutputs:
                 other = other * eye(self.ninputs)
             other = _convert_to_statespace(other)
-        except:
+        except (TypeError, ValueError):
             pass
 
         if not isinstance(other, StateSpace):
