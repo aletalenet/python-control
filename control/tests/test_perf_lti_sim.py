@@ -58,3 +58,29 @@ def test_continuous_disc_cache_bounded():
         ct.forced_response(sys, T, U)
     assert hasattr(sys, '_disc_cache')
     assert len(sys._disc_cache) <= 8
+
+
+def test_simulate_tv_ss_variable_dt():
+    rng = np.random.default_rng(7)
+    n, m, p, N = 4, 2, 3, 200
+    Ad_seq = rng.normal(scale=0.2, size=(N - 1, n, n))
+    Bd_seq = rng.normal(size=(N - 1, n, m))
+    C = rng.normal(size=(p, n))
+    D = rng.normal(size=(p, m))
+    U = rng.normal(size=(m, N))
+    X0 = rng.normal(size=n)
+
+    Y_nat, X_nat = native.simulate_tv_ss(Ad_seq, Bd_seq, C, D, U, X0)
+
+    # Pure-Python reference
+    X_ref = np.empty((n, N), dtype=np.float64)
+    Y_ref = np.empty((p, N), dtype=np.float64)
+    x = X0.copy()
+    for k in range(N):
+        X_ref[:, k] = x
+        Y_ref[:, k] = C @ x + D @ U[:, k]
+        if k + 1 < N:
+            x = Ad_seq[k] @ x + Bd_seq[k] @ U[:, k]
+
+    np.testing.assert_allclose(Y_nat, Y_ref, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(X_nat, X_ref, rtol=1e-12, atol=1e-12)
