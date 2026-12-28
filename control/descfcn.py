@@ -544,7 +544,8 @@ def _find_intersection(L1a, L1b, L2a, L2b):
     # Set up components of the solution: b = M s
     b = L1a - L2a
     detM = L1t.imag * L2t.real - L1t.real * L2t.imag
-    if abs(detM) < 1e-8:        # TODO: fix magic number
+    scale = abs(L1t) * abs(L2t)
+    if scale == 0 or abs(detM) < 1e-10 * scale:
         return None
 
     # Solve for the intersection points on each line segment
