@@ -78,7 +78,7 @@ def test_kwarg_search(module, prefix):
                 pytest.fail(f"couldn't find kwarg test for {prefix}{name}")
 
             # Make sure there is a unit test
-            if not hasattr(kwarg_unittest[prefix + name], '__call__'):
+            if not callable(kwarg_unittest[prefix + name]):
                 warnings.warn("No unit test defined for '%s'" % prefix + name)
                 source = None
             else:

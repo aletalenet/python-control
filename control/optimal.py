@@ -916,7 +916,9 @@ class OptimalControlProblem():
             raise ct.ControlNotImplemented(
                 "MPC for continuous-time systems not implemented")
 
-        def _update(t, x, u, params={}):
+        def _update(t, x, u, params=None):
+            if params is None:
+                params = {}
             coeffs = x.reshape((self.system.ninputs, -1))
             if self.basis:
                 # Keep the coefficients unchanged
@@ -931,8 +933,10 @@ class OptimalControlProblem():
             # New state is the new input vector
             return res.inputs.reshape(-1)
 
-        def _output(t, x, u, params={}):
+        def _output(t, x, u, params=None):
             # Start with initial guess and recompute based on input state (u)
+            if params is None:
+                params = {}
             self.initial_guess = x
             res = self.compute_trajectory(u, print_summary=False)
             return res.inputs[:, 0]
@@ -1911,8 +1915,10 @@ class OptimalEstimationProblem():
                     xvec[off:off + len_].reshape(-1, self.timepts.size))
 
         # Update function for the estimator
-        def _mhe_update(t, xvec, uvec, params={}):
+        def _mhe_update(t, xvec, uvec, params=None):
             # Inputs are the measurements and inputs
+            if params is None:
+                params = {}
             y = uvec[:self.system.noutputs].reshape(-1, 1)
             u = uvec[self.system.noutputs:].reshape(-1, 1)
 
@@ -1940,8 +1946,10 @@ class OptimalEstimationProblem():
                 est.inputs.reshape(-1), Y.reshape(-1)])
 
         # Output function
-        def _mhe_output(t, xvec, uvec, params={}):
+        def _mhe_output(t, xvec, uvec, params=None):
             # Get the states and inputs
+            if params is None:
+                params = {}
             off, xhat = _xvec_next(xvec, 0, self.system.nstates)
             off, u_v = _xvec_next(xvec, off, self.system.ninputs)
 

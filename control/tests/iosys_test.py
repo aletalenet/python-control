@@ -1604,8 +1604,10 @@ def test_linear_interconnection():
     assert not isinstance(nl_siso*nl_siso, ct.StateSpace)
 
 
-def predprey(t, x, u, params={}):
+def predprey(t, x, u, params=None):
     """Predator prey dynamics"""
+    if params is None:
+        params = {}
     r = params.get('r', 2)
     d = params.get('d', 0.7)
     b = params.get('b', 0.3)
@@ -1620,9 +1622,11 @@ def predprey(t, x, u, params={}):
     return np.array([dx0, dx1])
 
 
-def pvtol(t, x, u, params={}):
+def pvtol(t, x, u, params=None):
     """Reduced planar vertical takeoff and landing dynamics"""
     from math import cos, sin
+    if params is None:
+        params = {}
     m = params.get('m', 4.)      # kg, system mass
     J = params.get('J', 0.0475)  # kg m^2, system inertia
     r = params.get('r', 0.25)    # m, thrust offset
@@ -1637,8 +1641,10 @@ def pvtol(t, x, u, params={}):
     ])
 
 
-def pvtol_full(t, x, u, params={}):
+def pvtol_full(t, x, u, params=None):
     from math import cos, sin
+    if params is None:
+        params = {}
     m = params.get('m', 4.)      # kg, system mass
     J = params.get('J', 0.0475)  # kg m^2, system inertia
     r = params.get('r', 0.25)    # m, thrust offset
@@ -1653,8 +1659,10 @@ def pvtol_full(t, x, u, params={}):
     ])
 
 
-def secord_update(t, x, u, params={}):
+def secord_update(t, x, u, params=None):
     """Second order system dynamics"""
+    if params is None:
+        params = {}
     omega0 = params.get('omega0', 1.)
     zeta = params.get('zeta', 0.5)
     return np.array([
@@ -1663,8 +1671,10 @@ def secord_update(t, x, u, params={}):
     ])
 
 
-def secord_output(t, x, u, params={}):
+def secord_output(t, x, u, params=None):
     """Second order system dynamics output"""
+    if params is None:
+        params = {}
     return np.array([x[0]])
 
 

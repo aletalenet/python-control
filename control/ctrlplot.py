@@ -600,7 +600,7 @@ def _find_axes_center(fig, axs):
 
 # Internal function to add arrows to a curve
 def _add_arrows_to_line2D(
-        axes, line, arrow_locs=[0.2, 0.4, 0.6, 0.8],
+        axes, line, arrow_locs=None,
         arrowstyle='-|>', arrowsize=1, dir=1):
     """
     Add arrows to a matplotlib.lines.Line2D at selected locations.
@@ -623,6 +623,8 @@ def _add_arrows_to_line2D(
 
     """
     # Get the coordinates of the line, in plot coordinates
+    if arrow_locs is None:
+        arrow_locs = [0.2, 0.4, 0.6, 0.8]
     if not isinstance(line, mpl.lines.Line2D):
         raise ValueError("expected a matplotlib.lines.Line2D object")
     x, y = line.get_xdata(), line.get_ydata()

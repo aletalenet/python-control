@@ -1735,7 +1735,7 @@ def ss(*args, **kwargs):
 
     """
     # See if this is a nonlinear I/O system (legacy usage)
-    if len(args) > 0 and (hasattr(args[0], '__call__') or args[0] is None) \
+    if len(args) > 0 and (callable(args[0]) or args[0] is None) \
        and not isinstance(args[0], (InputOutputSystem, LTI)):
         # Function as first (or second) argument => assume nonlinear IO system
         warn("using ss() to create nonlinear I/O systems is deprecated; "

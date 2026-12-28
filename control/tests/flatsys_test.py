@@ -61,7 +61,9 @@ class TestFlatSys:
     @pytest.fixture
     def vehicle_flat(self):
         """Differential flatness for a kinematic car"""
-        def vehicle_flat_forward(x, u, params={}):
+        def vehicle_flat_forward(x, u, params=None):
+            if params is None:
+                params = {}
             b = params.get('wheelbase', 3.)             # get parameter values
             zflag = [np.zeros(3), np.zeros(3)]          # list for flag arrays
             zflag[0][0] = x[0]                          # flat outputs
@@ -73,7 +75,9 @@ class TestFlatSys:
             zflag[1][2] =  u[0] * thdot * np.cos(x[2])
             return zflag
 
-        def vehicle_flat_reverse(zflag, params={}):
+        def vehicle_flat_reverse(zflag, params=None):
+            if params is None:
+                params = {}
             b = params.get('wheelbase', 3.)             # get parameter values
             x = np.zeros(3); u = np.zeros(2)            # vectors to store x, u
             x[0] = zflag[0][0]                          # x position

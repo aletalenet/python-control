@@ -994,7 +994,7 @@ def iosys_repr(sys, format=None):
 
 # Utility function to parse iosys keywords
 def _process_iosys_keywords(
-        keywords={}, defaults={}, static=False, end=False):
+        keywords=None, defaults=None, static=False, end=False):
     """Process iosys specification.
 
     This function processes the standard keywords used in initializing an
@@ -1008,6 +1008,10 @@ def _process_iosys_keywords(
 
     """
     # If default is a system, redefine as a dictionary
+    if defaults is None:
+        defaults = {}
+    if keywords is None:
+        keywords = {}
     if isinstance(defaults, InputOutputSystem):
         sys = defaults
         defaults = {
@@ -1080,7 +1084,9 @@ def _process_iosys_keywords(
 # TODO: update all 'dt' processing to call this function, so that
 # everything is done consistently.
 #
-def _process_dt_keyword(keywords, defaults={}, static=False):
+def _process_dt_keyword(keywords, defaults=None, static=False):
+    if defaults is None:
+        defaults = {}
     if static and 'dt' not in keywords and 'dt' not in defaults:
         dt = None
     elif 'dt' in keywords:

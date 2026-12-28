@@ -39,8 +39,12 @@ class SystemTrajectory:
 
     """
 
-    def __init__(self, sys, basis, coeffs=[], flaglen=[], params=None):
+    def __init__(self, sys, basis, coeffs=None, flaglen=None, params=None):
         """Initialize a system trajectory object."""
+        if flaglen is None:
+            flaglen = []
+        if coeffs is None:
+            coeffs = []
         self.nstates = sys.nstates
         self.ninputs = sys.ninputs
         self.system = sys

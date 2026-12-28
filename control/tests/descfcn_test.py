@@ -70,7 +70,9 @@ def test_static_nonlinear_call(satsys):
     np.testing.assert_allclose(simo_sys([0.], squeeze=True), [1, 0])
 
     # Test MISO nonlinearity
-    def _misofcn(t, x, u, params={}):
+    def _misofcn(t, x, u, params=None):
+        if params is None:
+            params = {}
         return np.array([np.sin(u[0]) * np.cos(u[1])])
     miso_sys = ct.NonlinearIOSystem(None, outfcn=_misofcn, input=2, output=1)
     np.testing.assert_allclose(miso_sys([0, 0]), [0])
