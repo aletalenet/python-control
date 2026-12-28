@@ -21,7 +21,7 @@ except ImportError:
     ab13md = None
 
 __all__ = ['stability_margins', 'phase_crossover_frequencies', 'margin',
-           'disk_margins']
+           'disk_margins', 'disk_margin', 'DiskMarginResult']
 
 # private helper functions
 def _poly_iw(sys):
@@ -657,3 +657,90 @@ def disk_margins(L, omega, skew=0.0, returnall=False):
             float('inf') if DM.shape[0] == 0 else np.amin(DM),
             float('inf') if gmidx == -1 else DGM[gmidx][0],
             float('inf') if DPM.shape[0] == 0 else DPM[pmidx][0])
+
+
+class DiskMarginResult:
+    """Result of SISO/MIMO disk margin analysis."""
+
+    def __init__(self, alpha, gain_margin, phase_margin, frequency):
+        self.alpha = float(alpha)
+        self.gain_margin = gain_margin
+        self.phase_margin = float(phase_margin)
+        self.frequency = float(frequency)
+
+    def __repr__(self):
+        return (
+            f"DiskMarginResult(alpha={self.alpha:.4g}, "
+            f"gain_margin={self.gain_margin}, "
+            f"phase_margin={self.phase_margin:.4g}, "
+            f"frequency={self.frequency:.4g})"
+        )
+
+
+def disk_margin(L, skew=0.0, omega=None):
+    """Compute SISO/MIMO disk-based stability margins without Slycot.
+
+    Parameters
+    ----------
+    L : LTI
+        Open-loop transfer function (SISO or square MIMO).
+    skew : float, optional
+        Skew parameter ``sigma`` (default 0.0 for symmetric margin).
+    omega : array_like, optional
+        Angular frequencies (rad/s) at which to evaluate ``L``.
+
+    Returns
+    -------
+    result : DiskMarginResult
+        Named result with ``alpha``, ``gain_margin`` ``(g_min, g_max)``,
+        ``phase_margin`` (degrees), and ``frequency`` (rad/s).
+    """
+    if L.ninputs != L.noutputs:
+        raise ValueError("Loop transfer function L must be square.")
+
+    if omega is None:
+        if L.isdtime(strict=True):
+            omega = np.logspace(-3, np.log10(np.pi / L.dt), 400)
+        else:
+            omega = np.logspace(-3, 3, 400)
+    else:
+        omega = np.asarray(omega, dtype=float)
+
+    s = (np.exp(1j * omega * L.dt) if L.isdtime(strict=True)
+         else 1j * omega)
+    L_resp = L(s, squeeze=False)  # shape (n, n, N)
+
+    n = L.ninputs
+    I_n = np.eye(n, dtype=complex)
+    shift = (1.0 - skew) / 2.0
+
+    max_sv = np.empty(omega.size, dtype=float)
+    for k in range(omega.size):
+        S_k = np.linalg.inv(I_n + L_resp[:, :, k])
+        M_k = S_k - shift * I_n
+        max_sv[k] = np.linalg.svd(M_k, compute_uv=False)[0]
+
+    idx_worst = int(np.argmax(max_sv))
+    peak_sv = max_sv[idx_worst]
+    alpha = float('inf') if peak_sv == 0 else float(1.0 / peak_sv)
+    freq_worst = float(omega[idx_worst])
+
+    denom_max = 1.0 - 0.5 * (1.0 + skew) * alpha
+    g_max = (float('inf') if denom_max <= 0
+             else (1.0 + 0.5 * (1.0 - skew) * alpha) / denom_max)
+    g_min = (1.0 - 0.5 * (1.0 + skew) * alpha) / (
+        1.0 + 0.5 * (1.0 - skew) * alpha
+    )
+    g_min = max(0.0, float(g_min))
+
+    if skew == 0.0:
+        phi_rad = 2.0 * np.arctan(alpha / 2.0)
+    else:
+        cos_phi = (1.0 - 0.25 * (1.0 - skew ** 2) * alpha ** 2) / np.sqrt(
+            (1.0 + 0.5 * (1.0 - skew) * alpha) ** 2
+            * (1.0 - 0.5 * (1.0 + skew) * alpha) ** 2
+        ) if denom_max > 0 else -1.0
+        phi_rad = np.arccos(np.clip(cos_phi, -1.0, 1.0))
+
+    phase_deg = float(np.degrees(phi_rad))
+    return DiskMarginResult(alpha, (g_min, g_max), phase_deg, freq_worst)
