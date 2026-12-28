@@ -6,7 +6,8 @@
 """Functions for computing stability margins and related functions."""
 
 import math
-from warnings import warn
+from dataclasses import dataclass
+from warnings import catch_warnings, simplefilter, warn
 
 import numpy as np
 import scipy as sp
@@ -21,7 +22,8 @@ except ImportError:
     ab13md = None
 
 __all__ = ['stability_margins', 'phase_crossover_frequencies', 'margin',
-           'disk_margins', 'disk_margin', 'DiskMarginResult']
+           'allmargin', 'AllMarginResult', 'disk_margins', 'disk_margin',
+           'DiskMarginResult']
 
 # private helper functions
 def _poly_iw(sys):
@@ -756,3 +758,255 @@ def disk_margin(L, skew=0.0, omega=None):
 
     phase_deg = float(np.degrees(phi_rad))
     return DiskMarginResult(alpha, (g_min, g_max), phase_deg, freq_worst)
+
+
+@dataclass
+class AllMarginResult:
+    """Result of multi-crossing stability margin analysis (`allmargin`).
+
+    Attributes
+    ----------
+    gain_margin : ndarray
+        Gain margins at each phase crossover (linear scale, ``1 / |L(jw_cg)|``).
+    gm_frequency : ndarray
+        Phase crossover frequencies (rad/s) where phase crosses -180 deg.
+    phase_margin : ndarray
+        Phase margins (degrees) at each gain crossover.
+    pm_frequency : ndarray
+        Gain crossover frequencies (rad/s) where ``|L(jw_cp)| == 1``.
+    delay_margin : ndarray
+        Delay margins (seconds for continuous time, sample periods for discrete
+        time) at each gain crossover.
+    dm_frequency : ndarray
+        Frequencies (rad/s) associated with ``delay_margin`` (equals
+        ``pm_frequency``).
+    stable : bool or None
+        ``True`` if the nominal unity-feedback closed-loop system is
+        asymptotically stable, ``False`` if unstable/marginal, or ``None``
+        when closed-loop stability cannot be determined (e.g., ``FRD`` input).
+    """
+
+    gain_margin: np.ndarray
+    gm_frequency: np.ndarray
+    phase_margin: np.ndarray
+    pm_frequency: np.ndarray
+    delay_margin: np.ndarray
+    dm_frequency: np.ndarray
+    stable: bool | None
+
+
+def _dedup_roots(roots, rtol=1e-9, atol=1e-12):
+    """Sort and deduplicate closely spaced root frequencies."""
+    if not roots:
+        return np.empty(0, dtype=float)
+    arr = np.sort(np.asarray(roots, dtype=float))
+    kept = [arr[0]]
+    for r in arr[1:]:
+        if not np.isclose(r, kept[-1], rtol=rtol, atol=atol):
+            kept.append(r)
+    return np.asarray(kept, dtype=float)
+
+
+def _dense_allmargin_omega(sys):
+    """Build a dense frequency grid capturing resonant features."""
+    omega = freqplot._default_frequency_range(
+        sys, number_of_samples=2000, feature_periphery_decades=2
+    )
+    is_dt = sys.isdtime(strict=True)
+    dt = (1.0 if sys.dt is True else float(sys.dt)) if is_dt else 0.0
+
+    if not isinstance(sys, frdata.FRD):
+        extra = [omega]
+        features = np.concatenate((sys.poles(), sys.zeros()))
+        for r in features:
+            if is_dt:
+                if abs(r) > 0:
+                    wn = abs(np.angle(r)) / dt
+                    if wn > 0 and 0.7 < abs(r) < 1.3:
+                        extra.append(np.geomspace(0.8 * wn, 1.25 * wn, 80))
+            else:
+                wn = abs(r)
+                if wn > 0 and abs(r.real) < 0.25 * wn:
+                    extra.append(np.geomspace(0.8 * wn, 1.25 * wn, 80))
+        if len(extra) > 1:
+            omega = np.unique(np.concatenate(extra))
+
+    if is_dt:
+        nyq = np.pi / dt
+        omega = omega[(omega > 0.0) & (omega < nyq * (1.0 - 1e-7))]
+    else:
+        omega = omega[omega > 0.0]
+    return omega
+
+
+def allmargin(sys, omega=None):
+    """Compute all gain, phase, and delay margins of a SISO open-loop system.
+
+    Unlike `margin`, which only reports the smallest margins, ``allmargin``
+    returns every 0 dB gain crossover and every -180 deg (mod 360 deg) phase
+    crossover over the frequency range.
+
+    Parameters
+    ----------
+    sys : LTI or `FrequencyResponseData`
+        SISO open-loop transfer function, state-space, ZPK, or FRD model.
+    omega : array_like, optional
+        Frequency grid (rad/s) over which to search for crossings.  If ``None``,
+        a dense logarithmic grid (refined near lightly damped poles/zeros) is
+        generated automatically.
+
+    Returns
+    -------
+    result : AllMarginResult
+        Dataclass with ``gain_margin``, ``gm_frequency``, ``phase_margin``,
+        ``pm_frequency``, ``delay_margin``, ``dm_frequency``, and ``stable``.
+    """
+    is_frd = isinstance(sys, frdata.FRD)
+    if is_frd and getattr(sys, '_ifunc', None) is None:
+        sys = frdata.FRD(sys, smooth=True)
+
+    if not issiso(sys):
+        raise ControlMIMONotImplemented(
+            "Can only compute allmargin for SISO systems"
+        )
+
+    is_dt = sys.isdtime(strict=True)
+    dt = (1.0 if sys.dt is True else float(sys.dt)) if is_dt else 0.0
+
+    if omega is None:
+        if is_frd:
+            omega_grid = np.sort(np.asarray(sys.omega, dtype=float))
+            if is_dt:
+                omega_grid = omega_grid[omega_grid < np.pi / dt]
+        else:
+            omega_grid = _dense_allmargin_omega(sys)
+    else:
+        omega_grid = np.sort(np.asarray(omega, dtype=float))
+        if omega_grid.ndim != 1 or omega_grid.size < 2:
+            raise ValueError("omega must be a 1D array with at least 2 points.")
+        if np.any(omega_grid < 0.0):
+            raise ValueError("omega frequencies must be non-negative.")
+
+    def _eval_vec(w):
+        s = np.exp(1j * w * dt) if is_dt else 1j * w
+        resp = sys(s) if is_frd else sys(s, warn_infinite=False)
+        return np.asarray(resp).reshape(-1)
+
+    def _eval_scalar(w):
+        s = np.exp(1j * w * dt) if is_dt else 1j * w
+        resp = sys(s) if is_frd else sys(s, warn_infinite=False)
+        return complex(np.asarray(resp).reshape(-1)[0])
+
+    L_grid = _eval_vec(omega_grid)
+    mag = np.abs(L_grid)
+    with np.errstate(divide='ignore'):
+        log_mag = np.where(mag > 0.0, np.log(mag), -700.0)
+
+    # 1. Gain crossovers: log|L(jw)| == 0
+    wcp_list = []
+    for i in range(omega_grid.size - 1):
+        y0, y1 = log_mag[i], log_mag[i + 1]
+        if not (np.isfinite(y0) and np.isfinite(y1)):
+            continue
+        if y0 == 0.0:
+            wcp_list.append(omega_grid[i])
+        elif y0 * y1 < 0.0:
+            try:
+                root = sp.optimize.brentq(
+                    lambda w: math.log(max(abs(_eval_scalar(w)), 1e-300)),
+                    omega_grid[i], omega_grid[i + 1],
+                    xtol=1e-12, rtol=1e-12,
+                )
+                wcp_list.append(root)
+            except ValueError:
+                pass
+    if omega_grid.size > 0 and log_mag[-1] == 0.0:
+        wcp_list.append(omega_grid[-1])
+    pm_freq = _dedup_roots(wcp_list)
+
+    # 2. Phase crossovers: angle(-L(jw)) == 0 with Re(L(jw)) < 0
+    arg_neg = np.angle(-L_grid)
+    wcg_list = []
+    for i in range(omega_grid.size - 1):
+        a0, a1 = arg_neg[i], arg_neg[i + 1]
+        if not (np.isfinite(a0) and np.isfinite(a1)):
+            continue
+        if a0 == 0.0 and np.real(L_grid[i]) < 0.0:
+            wcg_list.append(omega_grid[i])
+        elif a0 * a1 < 0.0 and abs(a0 - a1) < math.pi:
+            try:
+                root = sp.optimize.brentq(
+                    lambda w: float(np.angle(-_eval_scalar(w))),
+                    omega_grid[i], omega_grid[i + 1],
+                    xtol=1e-12, rtol=1e-12,
+                )
+                val = _eval_scalar(root)
+                if (np.isfinite(val) and np.real(val) < 0.0
+                        and abs(np.imag(val)) <= 1e-6 * abs(val) + 1e-9):
+                    wcg_list.append(root)
+            except ValueError:
+                pass
+    if (omega_grid.size > 0 and arg_neg[-1] == 0.0
+            and np.real(L_grid[-1]) < 0.0):
+        wcg_list.append(omega_grid[-1])
+    gm_freq = _dedup_roots(wcg_list)
+
+    # Compute margins
+    if gm_freq.size > 0:
+        L_cg = _eval_vec(gm_freq)
+        with np.errstate(divide='ignore'):
+            gm = np.atleast_1d(np.asarray(1.0 / np.abs(L_cg), dtype=float))
+    else:
+        gm = np.empty(0, dtype=float)
+
+    if pm_freq.size > 0:
+        L_cp = _eval_vec(pm_freq)
+        pm = np.atleast_1d(np.asarray(
+            (np.angle(L_cp, deg=True) % 360.0) - 180.0, dtype=float
+        ))
+        pm = np.where(pm == -180.0, 180.0, pm)
+    else:
+        pm = np.empty(0, dtype=float)
+
+    # Closed-loop stability of nominal unity feedback loop
+    if isinstance(sys, frdata.FRD):
+        stable = None
+    else:
+        try:
+            if sys.has_delay():
+                with catch_warnings():
+                    simplefilter("ignore")
+                    cl = sys.absorb_delay(order=10).feedback(1)
+            else:
+                cl = sys.feedback(1)
+            cl_poles = cl.poles()
+            if is_dt:
+                stable = bool(np.all(np.abs(cl_poles) < 1.0 - 1e-10))
+            else:
+                stable = bool(np.all(np.real(cl_poles) < -1e-10))
+        except Exception:
+            stable = False
+
+    # Delay margins at gain crossovers
+    if pm_freq.size > 0:
+        pm_eff = np.where((pm < 0.0) & bool(stable), pm + 360.0, pm)
+        pm_rad = np.deg2rad(pm_eff)
+        with np.errstate(divide='ignore', invalid='ignore'):
+            if is_dt:
+                dm = np.atleast_1d(np.asarray(pm_rad / (pm_freq * dt), dtype=float))
+            else:
+                dm = np.atleast_1d(np.asarray(pm_rad / pm_freq, dtype=float))
+        dm_freq = pm_freq.copy()
+    else:
+        dm = np.empty(0, dtype=float)
+        dm_freq = np.empty(0, dtype=float)
+
+    return AllMarginResult(
+        gain_margin=gm,
+        gm_frequency=gm_freq,
+        phase_margin=pm,
+        pm_frequency=pm_freq,
+        delay_margin=dm,
+        dm_frequency=dm_freq,
+        stable=stable,
+    )

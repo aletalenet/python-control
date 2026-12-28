@@ -46,7 +46,8 @@ except ImportError:
     ab13dd = None
 
 __all__ = ['StateSpace', 'LinearICSystem', 'ss2io', 'tf2io', 'tf2ss',
-           'ssdata', 'linfnorm', 'ss', 'rss', 'drss', 'summing_junction']
+           'ssdata', 'linfnorm', 'prescale', 'ss', 'rss', 'drss',
+           'summing_junction']
 
 # Define module default parameter values
 _statesp_defaults = {
@@ -2092,6 +2093,82 @@ def ssdata(sys):
     """
     ss = _convert_to_statespace(sys)
     return ss.A, ss.B, ss.C, ss.D
+
+
+def prescale(sys):
+    """Scale state-space realization via diagonal similarity transformation.
+
+    Computes a diagonal scaling matrix :math:`T = \\mathrm{diag}(d_1, \\dots, d_n)`
+    whose entries are exact powers of 2 (to avoid floating-point rounding
+    error) by balancing the block matrix :math:`\\begin{bmatrix} A & B \\\\
+    C & 0 \\end{bmatrix}` across the state coordinates using Osborne
+    iterations.  The returned scaled system has matrices
+    :math:`A_s = T^{-1} A T`, :math:`B_s = T^{-1} B`, :math:`C_s = C T`,
+    and :math:`D_s = D`, preserving the input-output transfer function while
+    improving numerical conditioning.
+
+    Parameters
+    ----------
+    sys : `StateSpace` or LTI
+        State-space system (or LTI system convertible to `StateSpace`).
+
+    Returns
+    -------
+    sys_scaled : `StateSpace`
+        Scaled state-space system.
+    info : dict
+        Scaling metadata containing ``'T_diag'`` (1D array of diagonal scaling
+        factors, exact powers of 2) and ``'T'`` (2D diagonal matrix ``diag(T_diag)``).
+    """
+    sys_ss = _convert_to_statespace(sys)
+    n = sys_ss.nstates
+    A = np.array(sys_ss.A, dtype=float, copy=True)
+    B = np.array(sys_ss.B, dtype=float, copy=True)
+    C = np.array(sys_ss.C, dtype=float, copy=True)
+    D = np.array(sys_ss.D, dtype=float, copy=True)
+
+    d = np.ones(n, dtype=float)
+    if n > 0:
+        max_iter = 50
+        for _ in range(max_iter):
+            converged = True
+            for i in range(n):
+                r = (np.sum(np.abs(A[i, :])) - abs(A[i, i])
+                     + np.sum(np.abs(B[i, :])))
+                c = (np.sum(np.abs(A[:, i])) - abs(A[i, i])
+                     + np.sum(np.abs(C[:, i])))
+                if not (np.isfinite(r) and np.isfinite(c)) or r == 0.0 or c == 0.0:
+                    continue
+                s = c + r
+                f = 1.0
+                while c < r * 0.5 and f < 1e150:
+                    f *= 2.0
+                    c *= 2.0
+                    r *= 0.5
+                while c * 0.5 >= r and f > 1e-150:
+                    f *= 0.5
+                    c *= 0.5
+                    r *= 2.0
+                if f != 1.0 and (c + r) < 0.95 * s and 1e-150 < d[i] * f < 1e150:
+                    converged = False
+                    d[i] *= f
+                    diag_ii = A[i, i]
+                    A[i, :] /= f
+                    A[:, i] *= f
+                    A[i, i] = diag_ii
+                    B[i, :] /= f
+                    C[:, i] *= f
+            if converged:
+                break
+
+    sys_scaled = StateSpace(A, B, C, D, dt=sys_ss.dt)
+    sys_scaled._copy_names(sys_ss)
+    if sys_ss.has_delay():
+        sys_scaled.input_delay = sys_ss.input_delay
+        sys_scaled.output_delay = sys_ss.output_delay
+
+    info = {'T_diag': d, 'T': np.diag(d)}
+    return sys_scaled, info
 
 
 # TODO: combine with sysnorm?

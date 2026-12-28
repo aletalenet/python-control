@@ -14,16 +14,17 @@ import warnings
 
 # External packages and modules
 import numpy as np
+from scipy.linalg import schur, solve_sylvester
 
 from .exception import ControlArgument, ControlDimension, ControlSlycot
 from .iosys import isctime, isdtime
 from .statefbk import gram
-from .statesp import StateSpace
+from .statesp import StateSpace, _convert_to_statespace
 from .timeresp import TimeResponseData
 
 __all__ = ['hankel_singular_values', 'balanced_reduction', 'model_reduction',
-           'minimal_realization', 'eigensys_realization', 'markov', 'hsvd',
-           'balred', 'modred', 'minreal', 'era']
+           'minimal_realization', 'eigensys_realization', 'markov', 'stabsep',
+           'hsvd', 'balred', 'modred', 'minreal', 'era']
 
 
 # Hankel Singular Value Decomposition
@@ -723,6 +724,108 @@ def markov(*args, m=None, transpose=False, dt=None, truncate=False):
 
     # Return the first m Markov parameters
     return H if not transpose else np.transpose(H)
+
+
+def stabsep(sys, rtol=1e-8):
+    """Stable/unstable additive decomposition of a state-space system.
+
+    Decomposes a `StateSpace` (or convertible LTI) system into
+    :math:`G = G_{\\mathrm{stable}} + G_{\\mathrm{unstable}}` using an ordered
+    real Schur decomposition followed by Sylvester decoupling.
+
+    For continuous-time systems, poles with :math:`\\mathrm{Re}(\\lambda) < -\\mathrm{rtol}`
+    are assigned to :math:`G_{\\mathrm{stable}}` and the remaining poles (including
+    integrators and imaginary-axis poles) to :math:`G_{\\mathrm{unstable}}`.
+    For discrete-time systems, poles with :math:`|\\lambda| < 1 - \\mathrm{rtol}`
+    are assigned to :math:`G_{\\mathrm{stable}}`.  The feedthrough matrix :math:`D`
+    is assigned to :math:`G_{\\mathrm{stable}}`, while :math:`G_{\\mathrm{unstable}}`
+    is strictly proper (:math:`D_u = 0`).
+
+    Parameters
+    ----------
+    sys : `StateSpace` or LTI
+        System to decompose.
+    rtol : float, optional
+        Stability margin tolerance (default ``1e-8``).  Must be non-negative.
+
+    Returns
+    -------
+    G_s : `StateSpace`
+        Strictly stable part (including feedthrough matrix ``D``).
+    G_u : `StateSpace`
+        Unstable and marginal part (strictly proper, ``D_u = 0``).
+    """
+    if rtol < 0:
+        raise ValueError("rtol must be non-negative.")
+
+    sys_ss = _convert_to_statespace(sys)
+    A = np.asarray(sys_ss.A, dtype=float)
+    B = np.asarray(sys_ss.B, dtype=float)
+    C = np.asarray(sys_ss.C, dtype=float)
+    D = np.asarray(sys_ss.D, dtype=float)
+
+    n = sys_ss.nstates
+    m = sys_ss.ninputs
+    p = sys_ss.noutputs
+    is_dt = isdtime(sys_ss, strict=True)
+
+    io_kwargs = dict(
+        inputs=sys_ss.input_labels,
+        outputs=sys_ss.output_labels,
+        dt=sys_ss.dt,
+    )
+
+    if n == 0:
+        G_s = StateSpace(
+            np.empty((0, 0)), np.empty((0, m)), np.empty((p, 0)), D.copy(),
+            **io_kwargs)
+        G_u = StateSpace(
+            np.empty((0, 0)), np.empty((0, m)), np.empty((p, 0)),
+            np.zeros((p, m)), **io_kwargs)
+        return G_s, G_u
+
+    if np.iscomplexobj(sys_ss.A):
+        A = np.asarray(sys_ss.A, dtype=complex)
+        B = np.asarray(sys_ss.B, dtype=complex)
+        C = np.asarray(sys_ss.C, dtype=complex)
+        D = np.asarray(sys_ss.D, dtype=complex)
+        sort_fn = ((lambda w: abs(w) < 1.0 - rtol) if is_dt
+                   else (lambda w: w.real < -rtol))
+        T, Z, sdim = schur(A, output='complex', sort=sort_fn)
+    else:
+        sort_fn = ((lambda wr, wi: np.hypot(wr, wi) < 1.0 - rtol) if is_dt
+                   else (lambda wr, wi: wr < -rtol))
+        T, Z, sdim = schur(A, output='real', sort=sort_fn)
+
+    if sdim == n:
+        G_s = StateSpace(A.copy(), B.copy(), C.copy(), D.copy(), **io_kwargs)
+        G_u = StateSpace(
+            np.empty((0, 0)), np.empty((0, m)), np.empty((p, 0)),
+            np.zeros((p, m)), **io_kwargs)
+    elif sdim == 0:
+        G_s = StateSpace(
+            np.empty((0, 0)), np.empty((0, m)), np.empty((p, 0)),
+            D.copy(), **io_kwargs)
+        G_u = StateSpace(
+            A.copy(), B.copy(), C.copy(), np.zeros((p, m)), **io_kwargs)
+    else:
+        T11 = T[:sdim, :sdim]
+        T12 = T[:sdim, sdim:]
+        T22 = T[sdim:, sdim:]
+        B_tilde = Z.conj().T @ B
+        C_tilde = C @ Z
+        B1, B2 = B_tilde[:sdim, :], B_tilde[sdim:, :]
+        C1, C2 = C_tilde[:, :sdim], C_tilde[:, sdim:]
+
+        # Solve T11 * X - X * T22 + T12 = 0  <=>  T11 * X + X * (-T22) = -T12
+        X = solve_sylvester(T11, -T22, -T12)
+
+        G_s = StateSpace(T11, B1 - X @ B2, C1, D.copy(), **io_kwargs)
+        G_u = StateSpace(
+            T22, B2, C1 @ X + C2, np.zeros((p, m)), **io_kwargs)
+
+    return G_s, G_u
+
 
 # Function aliases
 hsvd = hankel_singular_values
