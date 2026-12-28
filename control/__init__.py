@@ -70,6 +70,7 @@ from .bdalg import *
 from .ctrlplot import *
 from .delay import *
 from .descfcn import *
+from .dss import *
 from .dtime import *
 from .freqplot import *
 from .margins import *

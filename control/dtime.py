@@ -5,9 +5,13 @@
 
 """Functions for manipulating discrete-time systems."""
 
+import math
+
+import numpy as np
+
 from .iosys import isctime
 
-__all__ = ['sample_system', 'c2d', 'd2d']
+__all__ = ['sample_system', 'c2d', 'd2d', 'thiran']
 
 # Sample a continuous-time system
 def sample_system(sysc, Ts, method='zoh', alpha=None, prewarp_frequency=None,
@@ -147,3 +151,54 @@ def d2d(sys, Ts, method='zoh'):
 
     sys_new = sample_system(sys_c, Ts, method=method)
     return _convert_to_transfer_function(sys_new) if was_tf else sys_new
+
+
+def thiran(tau, Ts):
+    """Create a discrete-time Thiran all-pass fractional-delay filter.
+
+    Approximates a continuous-time delay :math:`e^{-\\tau s}` at sampling
+    period ``Ts`` using an order-:math:`N = \\lceil \\tau / T_s \\rceil`
+    all-pass filter with exact unit magnitude at all frequencies and
+    maximally flat group delay :math:`\\tau` at DC.
+
+    Parameters
+    ----------
+    tau : float
+        Time delay in seconds (must be ``>= 0``).
+    Ts : float
+        Sampling period in seconds (must be ``> 0``).
+
+    Returns
+    -------
+    H : `TransferFunction`
+        Discrete-time all-pass `TransferFunction` with sampling time ``Ts``.
+    """
+    from .xferfcn import TransferFunction
+
+    tau_val = float(tau)
+    Ts_val = float(Ts)
+    if tau_val < 0.0:
+        raise ValueError("Delay tau must be non-negative.")
+    if Ts_val <= 0.0:
+        raise ValueError("Sampling period Ts must be positive.")
+
+    D = tau_val / Ts_val
+    N_round = round(D)
+    if abs(D - N_round) <= 1e-12:
+        if N_round == 0:
+            return TransferFunction([1.0], [1.0], Ts_val)
+        den = np.zeros(N_round + 1, dtype=float)
+        den[0] = 1.0
+        return TransferFunction([1.0], den, Ts_val)
+
+    N = int(math.ceil(D))
+    a = np.ones(N + 1, dtype=float)
+    for k in range(1, N + 1):
+        prod = 1.0
+        for n in range(N + 1):
+            prod *= (D - N + n) / (D - N + k + n)
+        a[k] = ((-1.0) ** k) * math.comb(N, k) * prod
+
+    num = a[::-1].copy()
+    den = a.copy()
+    return TransferFunction(num, den, Ts_val)

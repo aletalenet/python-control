@@ -24,7 +24,7 @@ from .iosys import InputOutputSystem, NamedSignal, _extended_system_name, \
     _process_iosys_keywords, _process_subsys_index, common_timebase
 from .lti import LTI, _process_frequency_response
 
-__all__ = ['FrequencyResponseData', 'FRD', 'frd']
+__all__ = ['FrequencyResponseData', 'FRD', 'frd', 'frdfun']
 
 
 class FrequencyResponseData(LTI):
@@ -1101,3 +1101,71 @@ def frd(*args, **kwargs):
 
     """
     return FrequencyResponseData(*args, **kwargs)
+
+
+def frdfun(func, frd_sys):
+    """Apply a matrix function elementwise across frequencies of an `FRD` model.
+
+    For each frequency :math:`\\omega_k` in ``frd_sys.omega``, evaluates
+    ``func(H_k)`` on the 2D frequency-response matrix
+    :math:`H_k = H(j\\omega_k)` of shape ``(noutputs, ninputs)`` and returns
+    a new `FrequencyResponseData` object containing the results.
+
+    Parameters
+    ----------
+    func : callable
+        Function taking a 2D complex ndarray of shape ``(noutputs, ninputs)``
+        and returning a scalar, 1D array, or 2D array.
+    frd_sys : `FrequencyResponseData`
+        Input frequency response data system.
+
+    Returns
+    -------
+    out : `FrequencyResponseData`
+        New `FRD` system with transformed frequency responses at the same
+        ``omega`` and ``dt``.
+    """
+    if not isinstance(frd_sys, FrequencyResponseData):
+        raise TypeError(
+            f"Expected a FrequencyResponseData object, got {type(frd_sys).__name__}."
+        )
+    if not callable(func):
+        raise TypeError("func must be callable.")
+
+    omega = frd_sys.omega.copy()
+    n_freq = omega.size
+    out_fresp = None
+    out_shape = None
+
+    for k in range(n_freq):
+        H_k = frd_sys.frdata[:, :, k]
+        res_k = np.asarray(func(H_k), dtype=complex)
+        if res_k.ndim == 0:
+            res_k = res_k.reshape((1, 1))
+        elif res_k.ndim == 1:
+            res_k = res_k.reshape((-1, 1))
+        elif res_k.ndim != 2:
+            raise ValueError(
+                f"func must return a scalar, 1D, or 2D array; got ndim={res_k.ndim}."
+            )
+
+        if out_fresp is None:
+            out_shape = res_k.shape
+            out_fresp = np.empty((out_shape[0], out_shape[1], n_freq), dtype=complex)
+        elif res_k.shape != out_shape:
+            raise ValueError(
+                f"Inconsistent output shape from func at index {k}: "
+                f"expected {out_shape}, got {res_k.shape}."
+            )
+        out_fresp[:, :, k] = res_k
+
+    if out_fresp is None:
+        out_fresp = np.empty((0, 0, 0), dtype=complex)
+
+    smooth = frd_sys._ifunc is not None
+    kwargs = {'dt': frd_sys.dt, 'smooth': smooth}
+    if out_shape == (frd_sys.noutputs, frd_sys.ninputs):
+        kwargs['inputs'] = frd_sys.input_labels
+        kwargs['outputs'] = frd_sys.output_labels
+
+    return FrequencyResponseData(out_fresp, omega, **kwargs)
