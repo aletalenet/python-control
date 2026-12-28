@@ -86,6 +86,7 @@ from .robust import *
 from .config import *
 from .sisotool import *
 from .passivity import *
+from .pid import *
 from .sysnorm import *
 
 # Allow access to phase_plane functions as ct.phaseplot.fcn or ct.pp.fcn
