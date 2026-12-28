@@ -351,6 +351,8 @@ class TransferFunction(LTI):
 
         """
         out = self.horner(x, warn_infinite=warn_infinite)
+        if self.has_delay():
+            out = self._apply_delays(out, x)
         return _process_frequency_response(self, x, out, squeeze=squeeze)
 
     def horner(self, x, warn_infinite=True):

@@ -5,7 +5,7 @@
 
 """Functions to implement time delays (pade)."""
 
-__all__ = ['pade']
+__all__ = ['pade', 'delay']
 
 def pade(T, n=1, numdeg=None):
     """Create a linear system that approximates a delay.
@@ -89,3 +89,22 @@ def pade(T, n=1, numdeg=None):
         num = [coeff/den[0] for coeff in num]
         den = [coeff/den[0] for coeff in den]
     return num, den
+
+
+def delay(tau, dt=0):
+    """Create a pure time delay transfer function.
+
+    Parameters
+    ----------
+    tau : float
+        Time delay (seconds if continuous, samples if discrete).
+    dt : float, optional
+        Sampling time (default is 0 for continuous-time).
+
+    Returns
+    -------
+    sys : TransferFunction
+        Unit-gain transfer function with ``output_delay=tau``.
+    """
+    from .xferfcn import TransferFunction
+    return TransferFunction([1.0], [1.0], dt=dt, output_delay=tau)

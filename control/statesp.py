@@ -826,6 +826,8 @@ class StateSpace(NonlinearIOSystem, LTI):
         """
         # Use Slycot if available
         out = self.horner(x, warn_infinite=warn_infinite)
+        if self.has_delay():
+            out = self._apply_delays(out, x)
         return _process_frequency_response(self, x, out, squeeze=squeeze)
 
     def slycot_laub(self, x):
@@ -1460,7 +1462,53 @@ class StateSpace(NonlinearIOSystem, LTI):
             if name is not None:
                 sysd.name = name
         # pass desired signal names if names were provided
-        return StateSpace(sysd, **kwargs)
+        res = StateSpace(sysd, **kwargs)
+        if self.has_delay() and method == 'zoh':
+            tau_in = self.input_delay
+            tau_out = self.output_delay
+            d_in = np.floor(tau_in / Ts).astype(float)
+            d_out = np.floor(tau_out / Ts).astype(float)
+            tau_f_in = tau_in - d_in * Ts
+
+            # Absorb fractional input delays via exact ZOH augmented state-space
+            if np.any(tau_f_in > 1e-12):
+                from scipy.linalg import expm
+                n = self.nstates
+                m = self.ninputs
+                p = self.noutputs
+                Phi = res.A
+                Gamma0 = np.zeros((n, m), dtype=float)
+                Gamma1 = np.zeros((n, m), dtype=float)
+                for j in range(m):
+                    tf_j = float(tau_f_in[j])
+                    if tf_j <= 1e-12:
+                        Gamma0[:, j] = res.B[:, j]
+                    else:
+                        # Integral of exp(A*s) ds * B[:, j]
+                        M0 = np.zeros((n + 1, n + 1), dtype=float)
+                        M0[:n, :n] = self.A * (Ts - tf_j)
+                        M0[:n, n] = self.B[:, j] * (Ts - tf_j)
+                        E0 = expm(M0)
+                        Gamma0[:, j] = E0[:n, n]
+
+                        M1 = np.zeros((n + 1, n + 1), dtype=float)
+                        M1[:n, :n] = self.A * tf_j
+                        M1[:n, n] = self.B[:, j] * tf_j
+                        E1 = expm(M1)
+                        Phi_rem = expm(self.A * (Ts - tf_j))
+                        Gamma1[:, j] = Phi_rem @ E1[:n, n]
+
+                A_aug = np.block([
+                    [Phi, Gamma1],
+                    [np.zeros((m, n)), np.zeros((m, m))],
+                ])
+                B_aug = np.vstack([Gamma0, np.eye(m)])
+                C_aug = np.hstack([self.C, np.zeros((p, m))])
+                res = StateSpace(A_aug, B_aug, C_aug, self.D, dt=Ts)
+
+            res.input_delay = d_in
+            res.output_delay = d_out
+        return res
 
     def dcgain(self, warn_infinite=False):
         """Return the zero-frequency ("DC") gain.

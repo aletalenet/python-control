@@ -15,6 +15,8 @@ series, parallel, and feedback functions.
 from functools import reduce
 from warnings import warn
 
+import warnings
+
 import numpy as np
 
 from . import frdata as frd
@@ -283,6 +285,24 @@ def feedback(sys1, sys2=1, sign=-1, **kwargs):
     (2, 5, 7)
 
     """
+    # Handle systems with native time delays via Padé approximation
+    if hasattr(sys1, 'has_delay') and sys1.has_delay():
+        warnings.warn(
+            "feedback() on system with time delay: absorbing delay via "
+            "Padé approximation.",
+            UserWarning,
+            stacklevel=2,
+        )
+        sys1 = sys1.absorb_delay()
+    if hasattr(sys2, 'has_delay') and sys2.has_delay():
+        warnings.warn(
+            "feedback() on system with time delay: absorbing delay via "
+            "Padé approximation.",
+            UserWarning,
+            stacklevel=2,
+        )
+        sys2 = sys2.absorb_delay()
+
     # Allow anything with a feedback function to call that function
     # TODO: rewrite to allow __rfeedback__
     try:

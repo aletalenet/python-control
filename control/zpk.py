@@ -128,11 +128,15 @@ class ZeroPolesGain(LTI):
 
         if scalar_input:
             out = out[:, :, 0]
+            if self.has_delay():
+                out = self._apply_delays(out, s)
             if squeeze is True or (squeeze is None and self.issiso()):
                 return out[0, 0] if self.issiso() else np.squeeze(out)
             return out
 
         out = out.reshape((self.noutputs, self.ninputs) + s.shape)
+        if self.has_delay():
+            out = self._apply_delays(out, s)
         if squeeze is True or (squeeze is None and self.issiso()):
             return np.squeeze(out)
         return out

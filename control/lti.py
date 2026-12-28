@@ -33,10 +33,113 @@ class LTI(InputOutputSystem):
     InputOutputSystem, StateSpace, TransferFunction, FrequencyResponseData
 
     """
-    def __init__(self, inputs=1, outputs=1, states=None, name=None, **kwargs):
+    def __init__(self, inputs=1, outputs=1, states=None, name=None,
+                 input_delay=0.0, output_delay=0.0, **kwargs):
         """Assign the LTI object's numbers of inputs and outputs."""
         super().__init__(
             name=name, inputs=inputs, outputs=outputs, states=states, **kwargs)
+        self.input_delay = input_delay
+        self.output_delay = output_delay
+
+    @property
+    def input_delay(self):
+        """Input time delay(s) (seconds if continuous, samples if discrete)."""
+        if getattr(self, '_input_delay', None) is None:
+            return np.zeros(self.ninputs, dtype=float)
+        return self._input_delay
+
+    @input_delay.setter
+    def input_delay(self, val):
+        arr = np.broadcast_to(np.asarray(val, dtype=float), (self.ninputs,)).copy()
+        self._input_delay = None if np.all(arr == 0) else arr
+
+    @property
+    def output_delay(self):
+        """Output time delay(s) (seconds if continuous, samples if discrete)."""
+        if getattr(self, '_output_delay', None) is None:
+            return np.zeros(self.noutputs, dtype=float)
+        return self._output_delay
+
+    @output_delay.setter
+    def output_delay(self, val):
+        arr = np.broadcast_to(np.asarray(val, dtype=float), (self.noutputs,)).copy()
+        self._output_delay = None if np.all(arr == 0) else arr
+
+    def has_delay(self):
+        """Return True if the system has any non-zero input or output delay."""
+        return (getattr(self, '_input_delay', None) is not None or
+                getattr(self, '_output_delay', None) is not None)
+
+    def _apply_delays(self, fresp, x):
+        """Apply exact input/output delay phase shifts to frequency response."""
+        if not self.has_delay():
+            return fresp
+        tau_in = self.input_delay
+        tau_out = self.output_delay
+        x_arr = np.asarray(x, dtype=complex)
+        is_dtime = self.isdtime(strict=True)
+
+        if x_arr.ndim == 0:
+            d_out = x_arr ** (-tau_out) if is_dtime else np.exp(-x_arr * tau_out)
+            d_in = x_arr ** (-tau_in) if is_dtime else np.exp(-x_arr * tau_in)
+            return (d_out[:, None] * fresp) * d_in[None, :]
+
+        # fresp has shape (noutputs, ninputs, ...)
+        x_flat = x_arr.ravel()
+        if is_dtime:
+            d_out = x_flat[None, :] ** (-tau_out[:, None])
+            d_in = x_flat[None, :] ** (-tau_in[:, None])
+        else:
+            d_out = np.exp(-tau_out[:, None] * x_flat[None, :])
+            d_in = np.exp(-tau_in[:, None] * x_flat[None, :])
+        shape = (self.noutputs, self.ninputs) + x_arr.shape
+        fresp_flat = fresp.reshape(self.noutputs, self.ninputs, -1)
+        out = d_out[:, None, :] * fresp_flat * d_in[None, :, :]
+        return out.reshape(shape)
+
+    def absorb_delay(self, order=None):
+        """Replace input/output delays with Padé approximations."""
+        from .bdalg import append, series
+        from .config import defaults
+        from .delay import pade
+        from .xferfcn import TransferFunction
+
+        if not self.has_delay():
+            return self.copy()
+
+        if order is None:
+            order = defaults.get('delay.pade_order', 4)
+
+        sys_nodelay = self.copy()
+        tau_in = sys_nodelay.input_delay.copy()
+        tau_out = sys_nodelay.output_delay.copy()
+        sys_nodelay.input_delay = 0.0
+        sys_nodelay.output_delay = 0.0
+
+        res = sys_nodelay
+        if np.any(tau_in > 0):
+            blocks = [
+                TransferFunction(*pade(float(t), order)) if t > 0
+                else TransferFunction([1.0], [1.0])
+                for t in tau_in
+            ]
+            in_sys = blocks[0]
+            for b in blocks[1:]:
+                in_sys = append(in_sys, b)
+            res = series(in_sys, res)
+
+        if np.any(tau_out > 0):
+            blocks = [
+                TransferFunction(*pade(float(t), order)) if t > 0
+                else TransferFunction([1.0], [1.0])
+                for t in tau_out
+            ]
+            out_sys = blocks[0]
+            for b in blocks[1:]:
+                out_sys = append(out_sys, b)
+            res = series(res, out_sys)
+
+        return res
 
     def __call__(self, x, squeeze=None, warn_infinite=True):
         """Evaluate system transfer function at point in complex plane.
