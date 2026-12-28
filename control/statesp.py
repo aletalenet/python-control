@@ -278,6 +278,45 @@ class StateSpace(NonlinearIOSystem, LTI):
         if remove_useless_states:
             self._remove_useless_states()
 
+    @classmethod
+    def _fast(cls, A, B, C, D, dt=0):
+        """Fast internal constructor without validation or label overhead.
+
+        Assumes A, B, C, D are already 2D contiguous float64 numpy arrays
+        with compatible dimensions.
+        """
+        obj = cls.__new__(cls)
+        obj.A = A
+        obj.B = B
+        obj.C = C
+        obj.D = D
+        obj.dt = dt
+        obj.nstates = A.shape[0]
+        obj.ninputs = B.shape[1]
+        obj.noutputs = C.shape[0]
+        obj.name = None
+        obj.params = {}
+        obj._current_params = {}
+        obj._repr_format = 'eval'
+        obj.updfcn = lambda t, x, u, params: (
+            obj.A @ np.atleast_1d(x) + obj.B @ np.atleast_1d(u))
+        obj.outfcn = lambda t, x, u, params: (
+            obj.C @ np.atleast_1d(x) + obj.D @ np.atleast_1d(u))
+        return obj
+
+    def __getattr__(self, name):
+        if name == 'input_index':
+            self.input_index = {f'u[{i}]': i for i in range(self.ninputs)}
+            return self.input_index
+        if name == 'output_index':
+            self.output_index = {f'y[{i}]': i for i in range(self.noutputs)}
+            return self.output_index
+        if name == 'state_index':
+            self.state_index = {f'x[{i}]': i for i in range(self.nstates)}
+            return self.state_index
+        raise AttributeError(
+            f"'{type(self).__name__}' object has no attribute '{name}'")
+
     #
     # Class attributes
     #
@@ -902,8 +941,7 @@ class StateSpace(NonlinearIOSystem, LTI):
             out = empty((self.noutputs, self.ninputs, len(x_arr)),
                         dtype=complex)
 
-            # TODO: can this be vectorized?
-            for idx, x_idx in enumerate(x_arr):
+            def _solve_scalar(idx, x_idx):
                 try:
                     xr = solve(x_idx * eye(self.nstates) - self.A, self.B)
                     out[:, :, idx] = self.C @ xr + self.D
@@ -919,6 +957,36 @@ class StateSpace(NonlinearIOSystem, LTI):
                         out[:, :, idx] = complex(np.nan, np.nan)
                     else:
                         out[:, :, idx] = complex(np.inf, np.nan)
+
+            if len(x_arr) > 1:
+                cache_key = (self.A.tobytes(), self.B.tobytes(), self.C.tobytes())
+                cache = getattr(self, '_hessenberg_cache', None)
+                if cache is not None and cache[0] == cache_key:
+                    H, B_h, C_h = cache[1]
+                else:
+                    H, Q = scipy.linalg.hessenberg(self.A, calc_q=True)
+                    B_h = Q.T @ self.B
+                    C_h = self.C @ Q
+                    self._hessenberg_cache = (cache_key, (H, B_h, C_h))
+
+                eye_n = np.eye(self.nstates, dtype=complex)
+                chunk_size = 512
+                for start in range(0, len(x_arr), chunk_size):
+                    end = min(start + chunk_size, len(x_arr))
+                    s_chunk = x_arr[start:end]
+                    M = s_chunk[:, None, None] * eye_n - H[None, :, :]
+                    try:
+                        B_batch = np.broadcast_to(
+                            B_h, (len(s_chunk), self.nstates, self.ninputs))
+                        X = np.linalg.solve(M, B_batch)
+                        G_chunk = np.einsum('pm,kmn->kpn', C_h, X) + self.D[None, :, :]
+                        out[:, :, start:end] = G_chunk.transpose(1, 2, 0)
+                    except LinAlgError:
+                        for offset, x_idx in enumerate(s_chunk):
+                            _solve_scalar(start + offset, x_idx)
+            else:
+                for idx, x_idx in enumerate(x_arr):
+                    _solve_scalar(idx, x_idx)
 
         return out
 
