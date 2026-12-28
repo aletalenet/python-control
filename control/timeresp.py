@@ -44,6 +44,8 @@ import scipy as sp
 from numpy import einsum, maximum, minimum
 from scipy.linalg import eig, eigvals, matrix_balance, norm
 
+from ._native import simulate_discrete_ss
+
 from . import config
 from . config import _process_kwargs, _process_param
 from .exception import pandas_check
@@ -1161,8 +1163,18 @@ def forced_response(
         # Faster algorithm if U is zero
         # (if not None, it was converted to array above)
         if U is None or np.all(U == 0):
-            # Solve using matrix exponential
-            expAdt = sp.linalg.expm(A * dt)
+            # Solve using matrix exponential (cached on sys._disc_cache)
+            cache = getattr(sys, '_disc_cache', None)
+            if cache is None:
+                cache = {}
+                sys._disc_cache = cache
+            cache_key = (float(dt), 'zoh_zero')
+            expAdt = cache.get(cache_key)
+            if expAdt is None:
+                expAdt = sp.linalg.expm(A * dt)
+                if len(cache) >= 8:
+                    cache.pop(next(iter(cache)))
+                cache[cache_key] = expAdt
             for i in range(1, n_steps):
                 xout[:, i] = expAdt @ xout[:, i-1]
             yout = C @ xout
@@ -1183,14 +1195,26 @@ def forced_response(
             #   [ u(dt) ] = exp [  0     0    I ] [  u0   ]
             #   [u1 - u0]       [  0     0    0 ] [u1 - u0]
 
-            M = np.block([[A * dt, B * dt, np.zeros((n_states, n_inputs))],
-                         [np.zeros((n_inputs, n_states + n_inputs)),
-                          np.identity(n_inputs)],
-                         [np.zeros((n_inputs, n_states + 2 * n_inputs))]])
-            expM = sp.linalg.expm(M)
-            Ad = expM[:n_states, :n_states]
-            Bd1 = expM[:n_states, n_states+n_inputs:]
-            Bd0 = expM[:n_states, n_states:n_states + n_inputs] - Bd1
+            cache = getattr(sys, '_disc_cache', None)
+            if cache is None:
+                cache = {}
+                sys._disc_cache = cache
+            cache_key = (float(dt), 'foh')
+            cached = cache.get(cache_key)
+            if cached is None:
+                M = np.block([[A * dt, B * dt, np.zeros((n_states, n_inputs))],
+                             [np.zeros((n_inputs, n_states + n_inputs)),
+                              np.identity(n_inputs)],
+                             [np.zeros((n_inputs, n_states + 2 * n_inputs))]])
+                expM = sp.linalg.expm(M)
+                Ad = expM[:n_states, :n_states]
+                Bd1 = expM[:n_states, n_states+n_inputs:]
+                Bd0 = expM[:n_states, n_states:n_states + n_inputs] - Bd1
+                if len(cache) >= 8:
+                    cache.pop(next(iter(cache)))
+                cache[cache_key] = (Ad, Bd0, Bd1)
+            else:
+                Ad, Bd0, Bd1 = cached
 
             for i in range(1, n_steps):
                 xout[:, i] = (Ad @ xout[:, i-1]
@@ -1232,27 +1256,32 @@ def forced_response(
         else:
             sys_dt = dt         # For unspecified sampling time, use time incr
 
-        # Discrete time simulation using signal processing toolbox
-        dsys = (A, B, C, D, sys_dt)
-
-        # Use signal processing toolbox for the discrete-time simulation
-        # Transpose the input to match toolbox convention
-        tout, yout, xout = sp.signal.dlsim(dsys, np.transpose(U), spT, X0)
-        tout = tout + T[0]
-
-        if not interpolate:
-            # If dt is different from sys.dt, resample the output
-            inc = int(round(dt / sys_dt))
-            tout = T            # Return exact list of time steps
-            yout = yout[::inc, :]
-            xout = xout[::inc, :]
+        if not interpolate and np.isclose(dt, sys_dt):
+            U_2d = U.reshape(1, -1) if U.ndim == 1 else U
+            yout, xout = simulate_discrete_ss(A, B, C, D, U_2d, X0)
+            tout = T
         else:
-            # Interpolate the input to get the right number of points
-            U = sp.interpolate.interp1d(T, U)(tout)
+            # Discrete time simulation using signal processing toolbox
+            dsys = (A, B, C, D, sys_dt)
 
-        # Transpose the output and state vectors to match local convention
-        xout = np.transpose(xout)
-        yout = np.transpose(yout)
+            # Use signal processing toolbox for the discrete-time simulation
+            # Transpose the input to match toolbox convention
+            tout, yout, xout = sp.signal.dlsim(dsys, np.transpose(U), spT, X0)
+            tout = tout + T[0]
+
+            if not interpolate:
+                # If dt is different from sys.dt, resample the output
+                inc = int(round(dt / sys_dt))
+                tout = T            # Return exact list of time steps
+                yout = yout[::inc, :]
+                xout = xout[::inc, :]
+            else:
+                # Interpolate the input to get the right number of points
+                U = sp.interpolate.interp1d(T, U)(tout)
+
+            # Transpose the output and state vectors to match local convention
+            xout = np.transpose(xout)
+            yout = np.transpose(yout)
 
     return TimeResponseData(
         tout, yout, xout, U, params=params, issiso=sys.issiso(),
