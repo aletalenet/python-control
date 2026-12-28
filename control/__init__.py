@@ -53,6 +53,7 @@ subpackage and module docstrings and in the User Guide.
 # ruff: noqa: F405
 
 # Input/output system modules
+from .analysis_point import *
 from .iosys import *
 from .nlsys import *
 from .lti import *
