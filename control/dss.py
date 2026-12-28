@@ -41,7 +41,9 @@ def _as_dss(obj):
 
 
 class DescriptorStateSpace(LTI):
-    """Descriptor state-space linear time-invariant system.
+    """DescriptorStateSpace(A, B, C, D, E[, dt])
+
+    Descriptor state-space linear time-invariant system.
 
     Represents a continuous- or discrete-time descriptor system:
 
@@ -147,7 +149,7 @@ class DescriptorStateSpace(LTI):
         return out
 
     def poles(self):
-        """Compute finite generalized eigenvalues of ``(A, E)`` without inverting ``E``."""
+        """Compute finite generalized eigenvalues of ``(A, E)``."""
         n = self.nstates
         if n == 0:
             return np.empty(0, dtype=complex)
@@ -192,7 +194,18 @@ class DescriptorStateSpace(LTI):
         return _process_frequency_response(self, x, out, squeeze=squeeze)
 
     def dcgain(self, warn_infinite=False):
-        """Compute zero-frequency (DC) gain of the descriptor system."""
+        """Compute zero-frequency (DC) gain of the descriptor system.
+
+        Parameters
+        ----------
+        warn_infinite : bool, optional
+            If True, issue a warning when the system has a pole at zero.
+
+        Returns
+        -------
+        gain : ndarray
+            Zero-frequency (DC) gain matrix.
+        """
         s0 = 1.0 + 0j if self.isdtime(strict=True) else 0.0 + 0j
         val = self(s0, warn_infinite=warn_infinite)
         return np.real_if_close(val)
@@ -297,15 +310,50 @@ class DescriptorStateSpace(LTI):
         return other_d.__mul__(self)
 
     def series(self, other):
-        """Series interconnection ``other * self``."""
+        """Series interconnection ``other * self``.
+
+        Parameters
+        ----------
+        other : `DescriptorStateSpace`, `StateSpace`, or array_like
+            Downstream system in series with ``self``.
+
+        Returns
+        -------
+        sys : `DescriptorStateSpace`
+            Series interconnection.
+        """
         return _as_dss(other).__mul__(self)
 
     def parallel(self, other):
-        """Parallel interconnection ``self + other``."""
+        """Parallel interconnection ``self + other``.
+
+        Parameters
+        ----------
+        other : `DescriptorStateSpace`, `StateSpace`, or array_like
+            System in parallel with ``self``.
+
+        Returns
+        -------
+        sys : `DescriptorStateSpace`
+            Parallel interconnection.
+        """
         return self.__add__(other)
 
     def feedback(self, other=1, sign=-1):
-        """Feedback interconnection of ``self`` (forward) and ``other`` (feedback)."""
+        """Feedback interconnection of two descriptor systems.
+
+        Parameters
+        ----------
+        other : `DescriptorStateSpace`, `StateSpace`, or scalar, optional
+            Feedback system (default 1).
+        sign : int or float, optional
+            Feedback sign convention (default -1).
+
+        Returns
+        -------
+        sys : `DescriptorStateSpace`
+            Closed-loop descriptor system.
+        """
         if isinstance(other, (int, float, complex, np.number)):
             if self.ninputs != self.noutputs:
                 raise ValueError("Scalar feedback requires square forward system.")
@@ -361,7 +409,9 @@ class DescriptorStateSpace(LTI):
 
 
 def dss(*args, **kwargs):
-    """Create a `DescriptorStateSpace` system.
+    """dss(A, B, C, D, E[, dt])
+
+    Create a `DescriptorStateSpace` system.
 
     Parameters
     ----------

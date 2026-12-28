@@ -118,7 +118,7 @@ def _build_pid_num_den(Kp, Ki, Kd, Tf, dt, i_formula, d_formula):
 
 
 class PID(TransferFunction):
-    """Parallel-form 1-DOF PID controller as a `TransferFunction` subclass.
+    """Parallel-form 1-DOF PID controller.
 
     Represents the continuous-time controller
 
@@ -129,6 +129,23 @@ class PID(TransferFunction):
     or its discrete-time counterpart obtained via ``ForwardEuler``,
     ``BackwardEuler``, or ``Trapezoidal`` discretization of the integral
     and derivative terms.
+
+    Parameters
+    ----------
+    Kp : float, optional
+        Proportional gain (default 1.0).
+    Ki : float, optional
+        Integral gain (default 0.0).
+    Kd : float, optional
+        Derivative gain (default 0.0).
+    Tf : float, optional
+        Derivative filter time constant (default 0.0).
+    dt : float or bool, optional
+        Sampling time (0 for continuous time).
+    i_formula : {'ForwardEuler', 'BackwardEuler', 'Trapezoidal'}, optional
+        Discretization formula for the integrator.
+    d_formula : {'ForwardEuler', 'BackwardEuler', 'Trapezoidal'}, optional
+        Discretization formula for the derivative filter.
     """
 
     def __init__(
@@ -303,7 +320,7 @@ def pid2(
     d_formula='ForwardEuler',
     **kwargs,
 ):
-    """Create a 2-DOF PID controller with setpoint weights ``b`` and ``c``.
+    """Create a 2-DOF PID controller with setpoint weights.
 
     Returns a 2-input (``['r', 'y']``), 1-output (``['u']``) `TransferFunction`
     implementing:
@@ -324,6 +341,8 @@ def pid2(
         Sampling time (0 for continuous time).
     i_formula, d_formula : str, optional
         Discretization formulas for discrete time.
+    inputs, outputs : list of str, optional
+        Input and output signal names (defaults ``['r', 'y']`` and ``['u']``).
 
     Returns
     -------
@@ -457,7 +476,7 @@ def _solve_pid_gains(Cre, Cim, H_I, H_D):
 
 
 def pidtune(plant, controller_type='PI', wc=None, phase_margin=60.0):
-    """Tune a SISO PID controller for target crossover frequency and phase margin.
+    """Tune a SISO PID controller for target crossover and PM.
 
     Shapes the loop transfer function :math:`L(s) = C(s) G(s)` so that
     :math:`|L(j\\omega_c)| = 1` and :math:`\\angle L(j\\omega_c) = -180^\\circ + \\mathrm{PM}`
@@ -472,7 +491,7 @@ def pidtune(plant, controller_type='PI', wc=None, phase_margin=60.0):
     controller_type : {'P', 'I', 'PI', 'PD', 'PDF', 'PID', 'PIDF'}, optional
         Controller structure (default ``'PI'``, case-insensitive).
     wc : float, optional
-        Target gain crossover frequency (rad/s).  If ``None``, chosen
+        Target gain crossover frequency (rad/s).  If None, chosen
         automatically from the plant phase/bandwidth characteristics.
     phase_margin : float, optional
         Desired phase margin in degrees (default 60.0).

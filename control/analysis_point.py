@@ -22,7 +22,7 @@ __all__ = [
 
 
 class AnalysisPoint(StateSpace):
-    """Identity block for inserting named loop-breaking / probing points.
+    """Identity block for inserting named probing/opening points.
 
     An ``AnalysisPoint`` acts as a transparent identity block (:math:`y = u`,
     dimension ``n``) when inserted into an `interconnect` diagram, while
@@ -38,9 +38,10 @@ class AnalysisPoint(StateSpace):
         Signal dimension (default 1).
     dt : float or bool or None, optional
         Sampling time (default 0 for continuous time).
+    inputs, outputs : int, str, or list of str, optional
+        Input and output signal names passed to `StateSpace`.
     **kwargs : dict, optional
-        Additional keyword arguments passed to `StateSpace` (e.g., ``inputs``,
-        ``outputs``).
+        Additional keyword arguments passed to `StateSpace`.
     """
 
     def __init__(self, name, n=1, dt=0, **kwargs):
@@ -183,7 +184,7 @@ def _ap_slices(sys, ap_idx):
 
 
 def get_loop_transfer(sys, ap_name, sign=-1):
-    """Compute the open-loop transfer function seen at an `AnalysisPoint`.
+    """Compute the open-loop transfer at an `AnalysisPoint`.
 
     Opens the loop at ``ap_name``, injects a test signal downstream of the
     analysis point, and measures the returned signal arriving at the input of
@@ -219,7 +220,7 @@ def get_loop_transfer(sys, ap_name, sign=-1):
 
 
 def get_sensitivity(sys, ap_name, sign=-1):
-    """Compute the closed-loop sensitivity function :math:`S` at ``ap_name``.
+    """Compute closed-loop sensitivity at an `AnalysisPoint`.
 
     For negative feedback (``sign=-1``), :math:`S(s) = (I + L(s))^{-1}`,
     corresponding to the transfer from a disturbance injected after
@@ -255,7 +256,7 @@ def get_sensitivity(sys, ap_name, sign=-1):
 
 
 def get_comp_sensitivity(sys, ap_name, sign=-1):
-    """Compute the closed-loop complementary sensitivity :math:`T = I - S` at ``ap_name``.
+    """Compute closed-loop complementary sensitivity at an AP.
 
     Parameters
     ----------
@@ -299,7 +300,7 @@ def _labels_for_signal(base, count):
 
 
 def get_io_transfer(sys, inputs, outputs, openings=None):
-    """Compute the transfer function between named signals with optional openings.
+    """Compute I/O transfer function with optional openings.
 
     Parameters
     ----------

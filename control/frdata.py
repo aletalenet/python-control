@@ -1104,7 +1104,7 @@ def frd(*args, **kwargs):
 
 
 def frdfun(func, frd_sys):
-    """Apply a matrix function elementwise across frequencies of an `FRD` model.
+    """Apply a matrix function across frequencies of an `FRD` model.
 
     For each frequency :math:`\\omega_k` in ``frd_sys.omega``, evaluates
     ``func(H_k)`` on the 2D frequency-response matrix

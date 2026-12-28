@@ -314,7 +314,7 @@ def _hermitian_min_eig(H):
 
 
 def passive_index(sys, omega=None):
-    """Compute the input feedforward passivity (IFP) index without CVXOPT.
+    """Compute the input feedforward passivity (IFP) index.
 
     Computes
 
@@ -331,7 +331,7 @@ def passive_index(sys, omega=None):
     sys : LTI or `FrequencyResponseData`
         Square LTI or FRD system (``ninputs == noutputs``).
     omega : array_like, optional
-        Frequency grid (rad/s) at which to evaluate.  If ``None``, a dense
+        Frequency grid (rad/s) at which to evaluate.  If None, a dense
         frequency grid is constructed automatically and refined around the
         grid minimum.
 
@@ -420,7 +420,7 @@ def passive_index(sys, omega=None):
 
 
 def is_passive(sys, tol=1e-8, omega=None):
-    """Check whether a square LTI system is passive without CVXOPT.
+    """Check whether a square LTI system is passive.
 
     Verifies that ``sys`` has no unstable poles and that its input feedforward
     passivity index satisfies :math:`\\nu \\ge -\\text{tol}`.
@@ -437,7 +437,7 @@ def is_passive(sys, tol=1e-8, omega=None):
     Returns
     -------
     passive : bool
-        ``True`` if stable and :math:`\\nu \\ge -\\text{tol}`.
+        True if stable and :math:`\\nu \\ge -\\text{tol}`.
     """
     if tol < 0.0:
         raise ValueError("tol must be non-negative.")

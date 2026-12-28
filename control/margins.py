@@ -760,11 +760,11 @@ def disk_margin(L, skew=0.0, omega=None):
     return DiskMarginResult(alpha, (g_min, g_max), phase_deg, freq_worst)
 
 
-@dataclass
+@dataclass(init=False)
 class AllMarginResult:
-    """Result of multi-crossing stability margin analysis (`allmargin`).
+    """Result of multi-crossing stability margin analysis.
 
-    Attributes
+    Parameters
     ----------
     gain_margin : ndarray
         Gain margins at each phase crossover (linear scale, ``1 / |L(jw_cg)|``).
@@ -781,9 +781,9 @@ class AllMarginResult:
         Frequencies (rad/s) associated with ``delay_margin`` (equals
         ``pm_frequency``).
     stable : bool or None
-        ``True`` if the nominal unity-feedback closed-loop system is
-        asymptotically stable, ``False`` if unstable/marginal, or ``None``
-        when closed-loop stability cannot be determined (e.g., ``FRD`` input).
+        True if the nominal unity-feedback closed-loop system is
+        asymptotically stable, False if unstable/marginal, or None
+        when closed-loop stability cannot be determined (e.g., FRD input).
     """
 
     gain_margin: np.ndarray
@@ -793,6 +793,24 @@ class AllMarginResult:
     delay_margin: np.ndarray
     dm_frequency: np.ndarray
     stable: bool | None
+
+    def __init__(
+        self,
+        gain_margin,
+        gm_frequency,
+        phase_margin,
+        pm_frequency,
+        delay_margin,
+        dm_frequency,
+        stable,
+    ):
+        self.gain_margin = gain_margin
+        self.gm_frequency = gm_frequency
+        self.phase_margin = phase_margin
+        self.pm_frequency = pm_frequency
+        self.delay_margin = delay_margin
+        self.dm_frequency = dm_frequency
+        self.stable = stable
 
 
 def _dedup_roots(roots, rtol=1e-9, atol=1e-12):
@@ -840,7 +858,7 @@ def _dense_allmargin_omega(sys):
 
 
 def allmargin(sys, omega=None):
-    """Compute all gain, phase, and delay margins of a SISO open-loop system.
+    """Compute all gain, phase, and delay margins.
 
     Unlike `margin`, which only reports the smallest margins, ``allmargin``
     returns every 0 dB gain crossover and every -180 deg (mod 360 deg) phase
@@ -851,7 +869,7 @@ def allmargin(sys, omega=None):
     sys : LTI or `FrequencyResponseData`
         SISO open-loop transfer function, state-space, ZPK, or FRD model.
     omega : array_like, optional
-        Frequency grid (rad/s) over which to search for crossings.  If ``None``,
+        Frequency grid (rad/s) over which to search for crossings.  If None,
         a dense logarithmic grid (refined near lightly damped poles/zeros) is
         generated automatically.
 

@@ -103,6 +103,7 @@ def test_kwarg_search(module, prefix):
      (control.dlqe, 1, 0, ([[1]], [[1]]), {}),
      (control.dlqr, 1, 0, ([[1, 0], [0, 1]], [[1]]), {}),
      (control.drss, 0, 0, (2, 1, 1), {}),
+     (control.dss, 0, 0, (0, 0, 0, 0, 1), {'dt': 1}),
      (control.feedback, 2, 0, (), {}),
      (control.flatsys.flatsys, 1, 0, (), {}),
      (control.input_output_response, 1, 0, ([0, 1, 2], [1, 1, 1]), {}),
@@ -112,6 +113,9 @@ def test_kwarg_search(module, prefix):
      (control.negate, 1, 0, (), {}),
      (control.nlsys, 0, 0, (lambda t, x, u, params: np.array([0]),), {}),
      (control.parallel, 2, 0, (), {}),
+     (control.pid, 0, 0, (1.0, 0.5, 0.1, 0.05), {}),
+     (control.pid2, 0, 0, (1.0, 0.5, 0.1, 0.05), {}),
+     (control.pidstd, 0, 0, (1.0, 2.0, 0.1, 10.0), {}),
      (control.pzmap, 1, 0, (), {}),
      (control.rlocus, 0, 1, (), {}),
      (control.root_locus, 0, 1, (), {}),
@@ -139,6 +143,8 @@ def test_kwarg_search(module, prefix):
      (control.StateSpace.sample, 1, 0, (0.1,), {}),
      (control.StateSpace, 0, 0,
       ([[-1, 0], [0, -1]], [[1], [1]], [[1, 1]], 0), {}),
+     (control.DescriptorStateSpace, 0, 0,
+      ([[-1, 0], [0, -1]], [[1], [1]], [[1, 1]], 0, [[1, 0], [0, 1]]), {}),
      (control.TransferFunction, 0, 0, ([1], [1, 1]), {})]
 )
 def test_unrecognized_kwargs(function, nsssys, ntfsys, moreargs, kwargs,
@@ -259,6 +265,7 @@ kwarg_unittest = {
     'dlqe': test_unrecognized_kwargs,
     'dlqr': test_unrecognized_kwargs,
     'drss': test_unrecognized_kwargs,
+    'dss': test_unrecognized_kwargs,
     'feedback': test_unrecognized_kwargs,
     'find_eqpt': iosys_test.test_find_operating_point,
     'find_operating_point': iosys_test.test_find_operating_point,
@@ -290,6 +297,9 @@ kwarg_unittest = {
     'LTI.nyquist_plot': test_matplotlib_kwargs,     # tested via nyquist_plot
     'phase_plane_plot': test_matplotlib_kwargs,
     'parallel': test_unrecognized_kwargs,
+    'pid': test_unrecognized_kwargs,
+    'pid2': test_unrecognized_kwargs,
+    'pidstd': test_unrecognized_kwargs,
     'pole_zero_plot': test_unrecognized_kwargs,
     'pzmap': test_unrecognized_kwargs,
     'rlocus': test_unrecognized_kwargs,
@@ -346,6 +356,7 @@ kwarg_unittest = {
         interconnect_test.test_interconnect_exceptions,
     'NonlinearIOSystem.__init__':
         interconnect_test.test_interconnect_exceptions,
+    'DescriptorStateSpace.__init__': test_unrecognized_kwargs,
     'StateSpace.__init__': test_unrecognized_kwargs,
     'StateSpace.initial_response': timeresp_test.test_timeresp_aliases,
     'StateSpace.sample': test_unrecognized_kwargs,

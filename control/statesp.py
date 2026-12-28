@@ -2096,7 +2096,7 @@ def ssdata(sys):
 
 
 def prescale(sys):
-    """Scale state-space realization via diagonal similarity transformation.
+    """Scale state-space realization via diagonal similarity.
 
     Computes a diagonal scaling matrix :math:`T = \\mathrm{diag}(d_1, \\dots, d_n)`
     whose entries are exact powers of 2 (to avoid floating-point rounding

@@ -154,7 +154,7 @@ def d2d(sys, Ts, method='zoh'):
 
 
 def thiran(tau, Ts):
-    """Create a discrete-time Thiran all-pass fractional-delay filter.
+    """Create a discrete Thiran all-pass fractional-delay filter.
 
     Approximates a continuous-time delay :math:`e^{-\\tau s}` at sampling
     period ``Ts`` using an order-:math:`N = \\lceil \\tau / T_s \\rceil`
