@@ -1,41 +1,22 @@
-.. image:: https://anaconda.org/conda-forge/control/badges/version.svg
-   :target: https://anaconda.org/conda-forge/control
+Python Control Systems Library (Fork)
+=====================================
 
-.. image:: https://img.shields.io/pypi/v/control.svg
-   :target: https://pypi.org/project/control/
-
-.. image:: https://github.com/python-control/python-control/actions/workflows/python-package-conda.yml/badge.svg
-   :target: https://github.com/python-control/python-control/actions/workflows/python-package-conda.yml
-
-.. image:: https://github.com/python-control/python-control/actions/workflows/install_examples.yml/badge.svg
-   :target: https://github.com/python-control/python-control/actions/workflows/install_examples.yml
-
-.. image:: https://github.com/python-control/python-control/actions/workflows/control-slycot-src.yml/badge.svg
-   :target: https://github.com/python-control/python-control/actions/workflows/control-slycot-src.yml
-
-.. image:: https://coveralls.io/repos/python-control/python-control/badge.svg
-   :target: https://coveralls.io/r/python-control/python-control
-
-Python Control Systems Library
-==============================
+This repository (branch ``dev``) is an extended fork of the
+`Python Control Systems Library (python-control) <https://github.com/python-control/python-control>`_.
+All credit for the core library, architecture, and original documentation goes
+to the `python-control authors and contributors <https://github.com/python-control/python-control/blob/main/README.rst>`_.
 
 The Python Control Systems Library is a Python module that implements basic
 operations for analysis and design of feedback control systems.
 
-Have a go now!
---------------
-Try out the examples in the examples folder using the binder service.
-
-.. image:: https://mybinder.org/badge_logo.svg
- :target: https://mybinder.org/v2/gh/python-control/python-control/HEAD
-
-The package can also be installed on Google Colab using the commands::
-
-  %pip install control
-  import control as ct
+For the upstream project, original installation instructions (PyPI / conda-forge),
+and official documentation, please refer to the
+`original python-control README <https://github.com/python-control/python-control/blob/main/README.rst>`_.
 
 Features
 --------
+
+Core upstream features:
 
 - Linear input/output systems in state-space and frequency domain
 - Block diagram algebra: serial, parallel, feedback, and other interconnections
@@ -46,70 +27,67 @@ Features
 - Estimator design: linear quadratic estimator (Kalman filter)
 - Nonlinear systems: optimization-based control, describing functions, differential flatness
 
-Links
------
+Additions in this fork (``dev`` branch):
 
-- Project home page: https://python-control.org
-- Source code repository: https://github.com/python-control/python-control
-- Documentation: https://python-control.readthedocs.io/
-- Issue tracker: https://github.com/python-control/python-control/issues
-- Mailing list: https://sourceforge.net/p/python-control/mailman/
+- **Zero-Pole-Gain models:** ``ZeroPolesGain`` (``zpk``) class and ``zpk``/``ss``/``tf`` conversions
+- **Discrete resampling & delays:** ``d2d`` resampling, native ``input_delay``/``output_delay``, ZOH fractional delay discretization, ``absorb_delay``, and ``thiran`` all-pass filters
+- **Robustness & numerical tools:** SISO/MIMO ``disk_margin`` without Slycot, ``allmargin``, ``prescale``, ``stabsep``, ``passive_index``, ``is_passive``, and ``frdfun``
+- **PID & loop introspection:** ``pid``, ``pidstd``, ``pid2``, ``pidtune``, and ``AnalysisPoint`` (``get_loop_transfer``, ``get_sensitivity``, ``get_comp_sensitivity``, ``get_io_transfer``)
+- **Descriptor systems:** ``DescriptorStateSpace`` (``dss``)
+- **Simulation & performance:** optional native C extension (``control/_native/lti_sim.c``) for discrete-time and variable-``dt`` simulation (``simulate_tv_ss``) with automatic pure-Python fallback, plus Hessenberg batch frequency response
+
+Upstream Links
+--------------
+
+- Upstream home page: https://python-control.org
+- Upstream repository: https://github.com/python-control/python-control
+- Upstream documentation: https://python-control.readthedocs.io/
+- Upstream issue tracker: https://github.com/python-control/python-control/issues
 
 Dependencies
 ------------
 
-The package requires numpy, scipy, and matplotlib.  In addition, some routines
-use a module called slycot, that is a Python wrapper around some FORTRAN
-routines.  Many parts of python-control will work without slycot, but some
-functionality is limited or absent, and installation of slycot is recommended
-(see below). The Slycot wrapper can be found at:
+Runtime dependencies:
 
-https://github.com/python-control/Slycot
+- ``numpy >= 1.23``
+- ``scipy >= 1.8``
+- ``matplotlib >= 3.6``
 
+Optional runtime dependencies:
+
+- ``slycot >= 0.4.0`` (Fortran/C wrapper for additional MIMO/SLICOT routines)
+- ``cvxopt >= 1.2.0`` (for LMI-based passivity/convex optimization routines)
+
+Optional C build dependencies (for ``control/_native/lti_sim.c``):
+
+- A C compiler (e.g., ``gcc``/``clang``) and Python development headers (``python3-dev``)
+- ``setuptools``, ``setuptools-scm``, ``wheel``, and ``numpy`` (used by ``setup.py``)
+
+If the native C extension is not compiled, ``python-control`` automatically
+falls back to pure-Python/NumPy/SciPy implementations.
 
 Installation
 ============
 
-Conda and conda-forge
----------------------
+Note that ``pip install control`` and ``conda install -c conda-forge control``
+install the **upstream** release, not this fork.
 
-The easiest way to get started with the Control Systems library is
-using `Conda <https://conda.io>`_.
+Installing from source (this fork)
+----------------------------------
 
-The Control Systems library has packages available using the `conda-forge
-<https://conda-forge.org>`_ Conda channel, and as of Slycot version
-0.3.4, binaries for that package are available for 64-bit Windows,
-OSX, and Linux.
+Clone this repository on the ``dev`` branch and install it in a Python >= 3.10
+environment::
 
-To install both the Control Systems library and Slycot in an existing
-conda environment, run::
-
-  conda install -c conda-forge control slycot
-
-Mixing packages from conda-forge and the default conda channel can
-sometimes cause problems with dependencies, so it is usually best to
-instally NumPy, SciPy, and Matplotlib from conda-forge as well.
-
-Pip
----
-
-To install using pip::
-
-  pip install slycot   # optional; see below
-  pip install control
-
-If you install Slycot using pip you'll need a development environment
-(e.g., Python development files, C and Fortran compilers).  Pip
-installation can be particularly complicated for Windows.
-
-Installing from source
-----------------------
-
-To install from source, get the source code of the desired branch or release
-from the github repository or archive, unpack, and run from within the
-toplevel `python-control` directory::
-
+  git clone -b dev https://github.com/aletalenet/python-control.git
+  cd python-control
   pip install .
+
+For an editable development install (or to build the optional C extension
+in-place)::
+
+  pip install -e . --no-build-isolation
+  # or to build only the native C extension in-place:
+  python setup.py build_ext --inplace
 
 Article and Citation Information
 ================================
@@ -135,9 +113,9 @@ Development
 Code
 ----
 
-You can check out the latest version of the source code with the command::
+You can check out the latest development source code of this fork with::
 
-  git clone https://github.com/python-control/python-control.git
+  git clone -b dev https://github.com/aletalenet/python-control.git
 
 Testing
 -------
